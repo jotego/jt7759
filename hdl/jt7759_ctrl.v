@@ -24,11 +24,11 @@ module jt7759_ctrl(
     output reg [ 5:0] divby,
     input             stn,  // STart (active low)
     input             cs,
-    input             mdn,  // MODE: 1 for stand alone mode, 0 for slave mode
+    input             mdn_pin, // MODE: 1 for stand alone mode, 0 for slave mode
+    output            mdn,     // mode latched at sample start
     input             drqn,
     output            busyn,
     // CPU interface
-    input             wrn,  // for slave mode only
     input      [ 7:0] din,
     // ADPCM engine
     output reg        dec_rst,
@@ -73,8 +73,17 @@ wire           write, wr_posedge;
 wire [   16:0] next_rom;
 wire [    1:0] sign_addr = rom_addr[1:0]-2'd1;
 reg            pre_cs, pulse_cs;
+reg            last_mdn, slave_req, slave;
+wire           start;
 
-assign      write      = cs && ( (!mdn && !wrn) || !stn );
+assign      write      = cs && !stn;
+// Stand-alone mode starts with /ST. Slave mode starts when /MD goes low while
+// the chip is idle; CPU data writes only fill the FIFO, as in MAME's upd7759.
+// A write after the end of a sample must not start a new one.
+assign      start      = mdn ? wr_posedge && drqn : slave_req;
+// The mode follows the /MD pin only while the chip is not busy. During a sample
+// it stays as it was at the start, so /MD going high cannot hang the playback.
+assign      mdn        = busyn ? mdn_pin : ~slave;
 assign      wr_posedge = !last_wr && write;
 assign      busyn      = st == IDLE || st == RST || st == DONE;
 assign      next_rom   = rom_addr+1'b1;
@@ -111,6 +120,9 @@ always @(posedge clk, posedge rst) begin
         rom_addr  <= 17'd0;
         divby     <= 6'h10; // ~8kHz
         last_wr   <= 0;
+        last_mdn  <= 0; // /MD low as reset ends is not a start
+        slave_req <= 0;
+        slave     <= 0;
         dec_rst   <= 1;
         dec_din   <= 4'd0;
         mute_cnt  <= 0;
@@ -124,6 +136,9 @@ always @(posedge clk, posedge rst) begin
         flush     <= 0;
     end else begin
         last_wr <= write;
+        last_mdn <= mdn_pin;
+        if( mdn_pin ) slave_req <= 0;
+        else if( last_mdn && busyn ) slave_req <= 1;
         flush   <= 0;
         if( pulse_cs ) begin
             /*if(cen_ctl)*/ pulse_cs <= 0;
@@ -172,7 +187,9 @@ always @(posedge clk, posedge rst) begin
                 end
                 IDLE: begin
                     flush <= 1;
-                    if( wr_posedge && drqn ) begin
+                    if( start ) begin
+                        slave_req <= 0;
+                        slave     <= ~mdn;
                         //if( din <= max_snd || !mdn ) begin
                             pre_cs   <= 1;
                             pulse_cs <= 1;

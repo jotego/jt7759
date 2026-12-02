@@ -47,7 +47,7 @@ cen      | input     |       | clock enable
 din      | input     | 8     | input data from CPU
 dout     | output    | 8     | output data to CPU
 mdn      | input     |       | Mode selection
-stn      | input     |       | Start. Used only if mdn is low.
+stn      | input     |       | Start. Used only if mdn is high (stand-alone mode).
 drq      | output    |       | Data request
 rom_addr | output    | 18    | Memory address to be read
 rom_data | input     | 8     | Data read
