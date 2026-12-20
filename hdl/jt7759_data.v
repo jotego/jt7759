@@ -69,9 +69,9 @@ always @(posedge clk, posedge rst) begin
         drqn     <= 1;
         readin_l <= 0;
     end else begin
-        readin_l <= readin;
+        readin_l <= readin && !ctrl_busyn && !ctrl_flush;
 
-        if( !ctrl_busyn ) begin
+        if( !ctrl_busyn && !ctrl_flush ) begin
             if(!readin && readin_l)
                 rom_addr <= rom_addr + 1'd1;
             if(fifo_ok==4'hf || (!readin && readin_l) ) begin
@@ -107,7 +107,7 @@ always @(posedge clk, posedge rst) begin
             readout <= 1;
             ctrl_ok <= 0;
         end
-        if( readout && fifo_ok[rd_addr] ) begin
+        if( ctrl_cs && readout && fifo_ok[rd_addr] ) begin
             ctrl_din <= fifo[ rd_addr ];
             ctrl_ok  <= 1;
             rd_addr  <= rd_addr + 1'd1;
@@ -134,6 +134,9 @@ always @(posedge clk, posedge rst) begin
         end
 
         if( ctrl_busyn || ctrl_flush ) begin
+            ctrl_cs_l <= 0;
+            readout <= 0;
+            ctrl_ok <= 0;
             readin  <= 0; // cancel pending reads when discarding the FIFO
             fifo_ok <= 0;
             rd_addr <= 0;
