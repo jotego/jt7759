@@ -315,6 +315,7 @@ always @(posedge clk, posedge rst) begin
                                 if( data_cnt==0 ) begin
                                     pre_cs   <= 1;
                                     pulse_cs <= 1;
+                                    rom_addr <= next_rom;
                                     st       <= READCMD;
                                 end
                             end
